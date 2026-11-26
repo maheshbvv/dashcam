@@ -1,0 +1,7 @@
+recordings/
+backup.log
+scheduler.log
+webui/node_modules/
+webui/package-lock.json
+.DS_Store
+/tmp/qubo_camera_ip.txt

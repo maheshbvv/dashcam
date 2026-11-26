@@ -1,0 +1,534 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Qubo Dashcam</title>
+  <style>
+    *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+    :root {
+      --bg: #0f1117;
+      --surface: #1a1d27;
+      --surface2: #22263a;
+      --border: #2e3350;
+      --accent: #4f8ef7;
+      --accent2: #7c5df7;
+      --text: #e8eaf0;
+      --muted: #7a7f9a;
+      --red: #f74f4f;
+      --green: #4fba74;
+      --yellow: #f7c94f;
+      --radius: 12px;
+    }
+
+    body {
+      font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
+      background: var(--bg);
+      color: var(--text);
+      min-height: 100dvh;
+    }
+
+    /* ── Header ── */
+    header {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+      padding: 16px 20px;
+      background: var(--surface);
+      border-bottom: 1px solid var(--border);
+      position: sticky;
+      top: 0;
+      z-index: 100;
+    }
+    .logo { font-size: 22px; }
+    .title { font-size: 17px; font-weight: 600; flex: 1; }
+    .status-dot {
+      width: 10px; height: 10px;
+      border-radius: 50%;
+      background: var(--muted);
+      flex-shrink: 0;
+      transition: background 0.3s;
+    }
+    .status-dot.online  { background: var(--green); box-shadow: 0 0 6px var(--green); }
+    .status-dot.offline { background: var(--red);   box-shadow: 0 0 6px var(--red); }
+    .status-label { font-size: 13px; color: var(--muted); }
+
+    /* ── Breadcrumb ── */
+    .breadcrumb {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      padding: 10px 20px;
+      font-size: 13px;
+      color: var(--muted);
+      flex-wrap: wrap;
+      background: var(--surface);
+      border-bottom: 1px solid var(--border);
+    }
+    .breadcrumb span { cursor: pointer; }
+    .breadcrumb span:hover { color: var(--accent); }
+    .breadcrumb .sep { opacity: 0.4; }
+    .breadcrumb .current { color: var(--text); font-weight: 500; cursor: default; }
+
+    /* ── Tab bar ── */
+    .tabs {
+      display: flex;
+      padding: 12px 20px 0;
+      gap: 4px;
+      border-bottom: 1px solid var(--border);
+      background: var(--surface);
+    }
+    .tab {
+      padding: 8px 16px;
+      border-radius: var(--radius) var(--radius) 0 0;
+      font-size: 14px;
+      font-weight: 500;
+      cursor: pointer;
+      color: var(--muted);
+      border: 1px solid transparent;
+      border-bottom: none;
+      transition: all 0.15s;
+    }
+    .tab:hover { color: var(--text); }
+    .tab.active {
+      color: var(--accent);
+      background: var(--bg);
+      border-color: var(--border);
+    }
+
+    /* ── Main layout ── */
+    main {
+      padding: 20px;
+      max-width: 960px;
+      margin: 0 auto;
+    }
+
+    /* ── Offline banner ── */
+    .banner {
+      display: none;
+      background: #2a1a1a;
+      border: 1px solid var(--red);
+      border-radius: var(--radius);
+      padding: 14px 18px;
+      margin-bottom: 20px;
+      font-size: 14px;
+      color: #f7a0a0;
+    }
+    .banner.show { display: block; }
+
+    /* ── Grid of date folders ── */
+    .folder-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fill, minmax(150px, 1fr));
+      gap: 12px;
+    }
+    .folder-card {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      padding: 16px 14px;
+      cursor: pointer;
+      transition: border-color 0.15s, transform 0.1s;
+      text-align: center;
+    }
+    .folder-card:hover { border-color: var(--accent); transform: translateY(-1px); }
+    .folder-card:active { transform: translateY(0); }
+    .folder-card .icon { font-size: 32px; margin-bottom: 8px; }
+    .folder-card .name { font-size: 13px; font-weight: 500; word-break: break-all; }
+    .folder-card .meta { font-size: 11px; color: var(--muted); margin-top: 4px; }
+
+    /* ── Video list ── */
+    .video-list { display: flex; flex-direction: column; gap: 10px; }
+
+    .video-item {
+      display: flex;
+      align-items: center;
+      gap: 14px;
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      padding: 14px 16px;
+      cursor: pointer;
+      transition: border-color 0.15s;
+    }
+    .video-item:hover { border-color: var(--accent); }
+    .video-item.playing { border-color: var(--accent2); background: #1e1a30; }
+    .video-icon { font-size: 28px; flex-shrink: 0; }
+    .video-info { flex: 1; min-width: 0; }
+    .video-name { font-size: 14px; font-weight: 500; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    .video-meta { font-size: 12px; color: var(--muted); margin-top: 3px; }
+    .video-play-btn {
+      background: var(--accent);
+      color: #fff;
+      border: none;
+      border-radius: 8px;
+      padding: 7px 14px;
+      font-size: 13px;
+      font-weight: 600;
+      cursor: pointer;
+      flex-shrink: 0;
+      transition: background 0.15s;
+    }
+    .video-play-btn:hover { background: #3a7bec; }
+
+    /* ── Video player ── */
+    .player-wrap {
+      display: none;
+      background: #000;
+      border-radius: var(--radius);
+      overflow: hidden;
+      margin-bottom: 20px;
+      position: relative;
+    }
+    .player-wrap.show { display: block; }
+    .player-title {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      padding: 10px 14px;
+      background: var(--surface2);
+      font-size: 13px;
+      font-weight: 500;
+    }
+    .player-title .close-btn {
+      margin-left: auto;
+      cursor: pointer;
+      font-size: 18px;
+      opacity: 0.6;
+      line-height: 1;
+    }
+    .player-title .close-btn:hover { opacity: 1; }
+    video {
+      width: 100%;
+      max-height: 60dvh;
+      display: block;
+      background: #000;
+    }
+    .download-btn {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      background: var(--surface2);
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      color: var(--text);
+      padding: 8px 14px;
+      font-size: 13px;
+      cursor: pointer;
+      text-decoration: none;
+      width: fit-content;
+      margin: 10px 14px 12px;
+      transition: border-color 0.15s;
+    }
+    .download-btn:hover { border-color: var(--accent); }
+
+    /* ── Loading spinner ── */
+    .spinner {
+      display: flex;
+      justify-content: center;
+      padding: 48px;
+    }
+    .spinner::after {
+      content: '';
+      width: 32px; height: 32px;
+      border: 3px solid var(--border);
+      border-top-color: var(--accent);
+      border-radius: 50%;
+      animation: spin 0.7s linear infinite;
+    }
+    @keyframes spin { to { transform: rotate(360deg); } }
+
+    .empty {
+      text-align: center;
+      padding: 48px 20px;
+      color: var(--muted);
+      font-size: 15px;
+    }
+
+    /* ── Mobile tweaks ── */
+    @media (max-width: 500px) {
+      .folder-grid { grid-template-columns: repeat(auto-fill, minmax(120px, 1fr)); }
+      .video-item { padding: 12px; gap: 10px; }
+      .video-name { font-size: 13px; }
+      .video-play-btn { padding: 6px 10px; font-size: 12px; }
+    }
+  </style>
+</head>
+<body>
+
+<header>
+  <span class="logo">🎥</span>
+  <span class="title">Qubo Dashcam</span>
+  <span class="status-dot" id="statusDot"></span>
+  <span class="status-label" id="statusLabel">Checking…</span>
+</header>
+
+<div class="tabs" id="tabs">
+  <div class="tab active" data-section="Recordings">📹 Recordings</div>
+  <div class="tab" data-section="Images">📷 Images</div>
+  <div class="tab" data-section="Timelapse">⏱ Timelapse</div>
+  <div class="tab" data-section="Recordings/Emergency00">🚨 Emergency</div>
+</div>
+
+<div class="breadcrumb" id="breadcrumb">
+  <span data-path="" id="bc-root">Home</span>
+</div>
+
+<main>
+  <div class="banner" id="offlineBanner">
+    ⚠️ Camera not reachable at 192.168.1.1 — make sure you are connected to <strong>Qubo WiFi</strong>.
+  </div>
+
+  <!-- Video player (hidden until a clip is selected) -->
+  <div class="player-wrap" id="playerWrap">
+    <div class="player-title">
+      <span>▶</span>
+      <span id="playerTitle">—</span>
+      <span class="close-btn" id="closePlayer">✕</span>
+    </div>
+    <video id="videoPlayer" controls playsinline></video>
+    <a class="download-btn" id="downloadBtn" href="#" download>⬇ Download this clip</a>
+  </div>
+
+  <div id="content"><div class="spinner"></div></div>
+</main>
+
+<script>
+  const $ = id => document.getElementById(id);
+
+  let currentSection = 'Recordings';
+  let currentPath = '';   // relative to section root
+  let currentPlaying = null;
+
+  // ── Status check ─────────────────────────────────────────────────────────
+  async function checkStatus() {
+    try {
+      const r = await fetch('/api/status');
+      const d = await r.json();
+      const dot = $('statusDot');
+      const lbl = $('statusLabel');
+      if (d.online) {
+        dot.className = 'status-dot online';
+        lbl.textContent = 'Camera online';
+        $('offlineBanner').classList.remove('show');
+      } else {
+        dot.className = 'status-dot offline';
+        lbl.textContent = 'Camera offline';
+        $('offlineBanner').classList.add('show');
+      }
+    } catch {
+      $('statusDot').className = 'status-dot offline';
+      $('statusLabel').textContent = 'Server error';
+    }
+  }
+  checkStatus();
+  setInterval(checkStatus, 15000);
+
+  // ── Tabs ──────────────────────────────────────────────────────────────────
+  document.querySelectorAll('.tab').forEach(tab => {
+    tab.addEventListener('click', () => {
+      document.querySelectorAll('.tab').forEach(t => t.classList.remove('active'));
+      tab.classList.add('active');
+      currentSection = tab.dataset.section;
+      currentPath = '';
+      closePlayer();
+      loadFolder('');
+      renderBreadcrumb();
+    });
+  });
+
+  // ── Breadcrumb ────────────────────────────────────────────────────────────
+  function renderBreadcrumb() {
+    const bc = $('breadcrumb');
+    bc.innerHTML = '';
+
+    const root = document.createElement('span');
+    root.textContent = currentSection.split('/').pop();
+    if (currentPath) {
+      root.addEventListener('click', () => { currentPath = ''; loadFolder(''); renderBreadcrumb(); });
+    } else {
+      root.className = 'current';
+    }
+    bc.appendChild(root);
+
+    if (currentPath) {
+      const parts = currentPath.split('/');
+      parts.forEach((part, i) => {
+        const sep = document.createElement('span');
+        sep.className = 'sep';
+        sep.textContent = ' › ';
+        bc.appendChild(sep);
+
+        const seg = document.createElement('span');
+        seg.textContent = part;
+        if (i < parts.length - 1) {
+          const pathTo = parts.slice(0, i + 1).join('/');
+          seg.addEventListener('click', () => { currentPath = pathTo; loadFolder(currentPath); renderBreadcrumb(); });
+        } else {
+          seg.className = 'current';
+        }
+        bc.appendChild(seg);
+      });
+    }
+  }
+  renderBreadcrumb();
+
+  // ── Load folder ───────────────────────────────────────────────────────────
+  async function loadFolder(relPath) {
+    $('content').innerHTML = '<div class="spinner"></div>';
+
+    // Build the full path: section + relPath
+    const fullPath = relPath ? `${currentSection}/${relPath}` : currentSection;
+
+    try {
+      const r = await fetch(`/api/list?path=${encodeURIComponent(fullPath)}`);
+      const items = await r.json();
+      if (items.error) { showError(items.error); return; }
+      renderItems(items, relPath);
+    } catch (e) {
+      showError('Failed to load: ' + e.message);
+    }
+  }
+
+  function renderItems(items, relPath) {
+    if (!items.length) {
+      $('content').innerHTML = '<div class="empty">No files found in this folder.</div>';
+      return;
+    }
+
+    const dirs  = items.filter(i => i.isDir);
+    const files = items.filter(i => !i.isDir && (i.type === 'video' || i.type === 'image'));
+
+    let html = '';
+
+    // Directories
+    if (dirs.length) {
+      html += '<div class="folder-grid">';
+      dirs.forEach(d => {
+        const icon = d.name.toLowerCase().includes('emergency') ? '🚨' : '📁';
+        html += `
+          <div class="folder-card" data-path="${d.path}">
+            <div class="icon">${icon}</div>
+            <div class="name">${d.name}</div>
+            <div class="meta">${d.modified || ''}</div>
+          </div>`;
+      });
+      html += '</div>';
+    }
+
+    // Files
+    if (files.length) {
+      if (dirs.length) html += '<br>';
+      html += '<div class="video-list">';
+      files.forEach(f => {
+        const icon = f.type === 'video' ? '🎬' : '🖼';
+        // path relative to section root
+        const sectionRel = f.path.startsWith(currentSection + '/')
+          ? f.path.slice(currentSection.length + 1)
+          : f.path;
+        html += `
+          <div class="video-item" data-file="${sectionRel}" data-type="${f.type}">
+            <span class="video-icon">${icon}</span>
+            <div class="video-info">
+              <div class="video-name">${f.name}</div>
+              <div class="video-meta">${f.modified || ''}${f.size && f.size !== '[DIRECTORY]' ? ' · ' + f.size : ''}</div>
+            </div>
+            <button class="video-play-btn">${f.type === 'video' ? '▶ Play' : '👁 View'}</button>
+          </div>`;
+      });
+      html += '</div>';
+    }
+
+    $('content').innerHTML = html;
+
+    // Attach folder click handlers
+    document.querySelectorAll('.folder-card').forEach(card => {
+      card.addEventListener('click', () => {
+        // card.dataset.path is full path like "Recordings/19-Nov-2026"
+        // strip the section prefix to get the relPath within section
+        let p = card.dataset.path;
+        if (p.startsWith(currentSection + '/')) p = p.slice(currentSection.length + 1);
+        currentPath = p;
+        loadFolder(currentPath);
+        renderBreadcrumb();
+      });
+    });
+
+    // Attach file click handlers
+    document.querySelectorAll('.video-item').forEach(item => {
+      item.addEventListener('click', () => openFile(item.dataset.file, item.dataset.type, item));
+      item.querySelector('.video-play-btn').addEventListener('click', e => {
+        e.stopPropagation();
+        openFile(item.dataset.file, item.dataset.type, item);
+      });
+    });
+  }
+
+  // ── Open / play a file ────────────────────────────────────────────────────
+  function openFile(filePath, type, itemEl) {
+    // filePath is relative to section, e.g. "19-Nov-2026/clip.mp4"
+    const fullSectionPath = `${currentSection}/${filePath}`;
+    const streamUrl = `/api/stream?path=${encodeURIComponent(fullSectionPath)}`;
+    const filename = filePath.split('/').pop();
+
+    // Mark playing
+    document.querySelectorAll('.video-item').forEach(el => el.classList.remove('playing'));
+    if (itemEl) itemEl.classList.add('playing');
+    currentPlaying = filePath;
+
+    // Show player
+    const wrap = $('playerWrap');
+    wrap.classList.add('show');
+    $('playerTitle').textContent = filename;
+
+    if (type === 'video') {
+      const vid = $('videoPlayer');
+      vid.style.display = 'block';
+      vid.src = streamUrl;
+      vid.play();
+    } else {
+      // Image viewer
+      $('videoPlayer').style.display = 'none';
+      $('videoPlayer').src = '';
+      // Replace with img tag inline
+      let img = wrap.querySelector('img.preview');
+      if (!img) {
+        img = document.createElement('img');
+        img.className = 'preview';
+        img.style.cssText = 'width:100%;max-height:60dvh;object-fit:contain;background:#000;display:block;';
+        $('videoPlayer').insertAdjacentElement('afterend', img);
+      }
+      img.src = `/api/thumb?path=${encodeURIComponent(fullSectionPath)}`;
+    }
+
+    // Download link
+    $('downloadBtn').href = streamUrl;
+    $('downloadBtn').download = filename;
+
+    // Scroll to player
+    wrap.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+  }
+
+  function closePlayer() {
+    const vid = $('videoPlayer');
+    vid.pause();
+    vid.src = '';
+    $('playerWrap').classList.remove('show');
+    document.querySelectorAll('.video-item').forEach(el => el.classList.remove('playing'));
+    currentPlaying = null;
+    const img = $('playerWrap').querySelector('img.preview');
+    if (img) img.remove();
+  }
+
+  $('closePlayer').addEventListener('click', closePlayer);
+
+  function showError(msg) {
+    $('content').innerHTML = `<div class="empty">❌ ${msg}</div>`;
+  }
+
+  // ── Initial load ──────────────────────────────────────────────────────────
+  loadFolder('');
+</script>
+</body>
+</html>
